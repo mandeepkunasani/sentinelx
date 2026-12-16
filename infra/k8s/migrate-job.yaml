@@ -1,0 +1,15 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: sentinelx-migrate, annotations: { argocd.argoproj.io/hook: PreSync } }
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: migrate
+          image: sentinelx/backend
+          command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed"]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }

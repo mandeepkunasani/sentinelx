@@ -1,0 +1,22 @@
+{
+  "network-autoencoder": {
+    "single_row_ms": 13.891,
+    "batched_1000_ms_per_row": 0.0175,
+    "speedup": 791.6
+  },
+  "network-isolation-forest": {
+    "single_row_ms": 24.806,
+    "batched_1000_ms_per_row": 0.0372,
+    "speedup": 666.5
+  },
+  "network-random-forest": {
+    "single_row_ms": 67.864,
+    "batched_1000_ms_per_row": 0.0819,
+    "speedup": 829.1
+  },
+  "network-xgboost": {
+    "single_row_ms": 16.26,
+    "batched_1000_ms_per_row": 0.0196,
+    "speedup": 828.0
+  }
+}

@@ -1,0 +1,24 @@
+# Default deny; only the ingress controller reaches the API/web, only Prometheus scrapes metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-ingress }
+spec: { podSelector: {}, policyTypes: [Ingress] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-ingress-controller }
+spec:
+  podSelector: { matchExpressions: [{ key: app, operator: In, values: [sentinelx-api, sentinelx-web] }] }
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-internal-ml-and-metrics }
+spec:
+  podSelector: { matchLabels: { tier: backend } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { tier: backend } } }]
+      ports: [{ port: 8000 }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+      ports: [{ port: 8000 }, { port: 9101 }]

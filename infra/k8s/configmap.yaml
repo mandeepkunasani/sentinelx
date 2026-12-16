@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: sentinelx-config }
+data:
+  SENTINELX_ENV: production
+  SENTINELX_BUS: kafka
+  SENTINELX_KAFKA_BOOTSTRAP: sentinelx-kafka-bootstrap.kafka:9093
+  SENTINELX_REDIS_URL: rediss://sentinelx-redis.redis:6379/0
+  SENTINELX_OPENSEARCH_ENABLED: "true"
+  SENTINELX_OPENSEARCH_URL: https://sentinelx-opensearch.opensearch:9200
+  SENTINELX_MODEL_DIR: /models
+  SENTINELX_CORS_ORIGINS: '["https://soc.example.com"]'
+  SENTINELX_PUBLIC_URL: https://soc.example.com
+  SENTINELX_ALLOW_REGISTRATION: "false"
+  SENTINELX_ML_INFERENCE_URL: http://sentinelx-api:8000

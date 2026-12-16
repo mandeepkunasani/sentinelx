@@ -1,0 +1,128 @@
+# SENTINELX local stack.
+#   make up       -> everything (Kafka bus, workers, OpenSearch mirror, UI, Prometheus, Grafana, MLflow)
+#   make infra    -> data services only, for running API/UI on the host
+# All ports bind to 127.0.0.1 so nothing is exposed to your LAN.
+name: sentinelx
+
+x-healthy: &healthy
+  interval: 10s
+  timeout: 5s
+  retries: 18
+
+x-backend-env: &backend-env
+  SENTINELX_ENV: ${SENTINELX_ENV:-development}
+  SENTINELX_DATABASE_URL: postgresql+psycopg://sentinelx:${POSTGRES_PASSWORD:-sentinelx}@postgres:5432/sentinelx
+  SENTINELX_REDIS_URL: redis://redis:6379/0
+  SENTINELX_BUS: kafka
+  SENTINELX_KAFKA_BOOTSTRAP: kafka:29092
+  SENTINELX_OPENSEARCH_ENABLED: "true"
+  SENTINELX_OPENSEARCH_URL: http://opensearch:9200
+  SENTINELX_MODEL_DIR: /app/model_store
+  SENTINELX_MLFLOW_TRACKING_URI: http://mlflow:5000
+  MLFLOW_DISABLE_TELEMETRY: "true"
+  SENTINELX_JWT_SECRET: ${SENTINELX_JWT_SECRET:-dev-only-change-me-dev-only-change-me-0123456789}
+  SENTINELX_FERNET_KEY: ${SENTINELX_FERNET_KEY:-ZGV2LW9ubHktZmVybmV0LWtleS0zMi1ieXRlcy0hIT0=}
+  SENTINELX_CORS_ORIGINS: '["http://localhost:8080","http://localhost:5173"]'
+  SENTINELX_PUBLIC_URL: http://localhost:8080
+  SENTINELX_SMTP_HOST: ${SENTINELX_SMTP_HOST:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: sentinelx, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-sentinelx}", POSTGRES_DB: sentinelx }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data, ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sentinelx"], <<: *healthy }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-lru"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], <<: *healthy }
+
+  kafka:
+    image: apache/kafka:3.9.0          # KRaft mode, no ZooKeeper; multi-arch (Apple Silicon OK)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [kafkadata:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null"]
+      <<: *healthy
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on: { kafka: { condition: service_healthy } }
+    entrypoint: ["/bin/bash", "/scripts/create-topics.sh"]
+    environment: { BOOTSTRAP: "kafka:29092" }
+    volumes: [./infra/kafka/create-topics.sh:/scripts/create-topics.sh:ro]
+    restart: "no"
+
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"      # local only; TLS + auth are required in the k8s deployment
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: [osdata:/usr/share/opensearch/data]
+    healthcheck: { test: ["CMD-SHELL", "curl -sf localhost:9200/_cluster/health"], <<: *healthy }
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "sqlite:///mlflow/mlflow.db",
+              "--artifacts-destination", "/mlflow/artifacts"]
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: [mlflowdata:/mlflow]
+
+  api:
+    build: ./backend
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      opensearch: { condition: service_healthy }
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [models:/app/model_store]
+    healthcheck: { test: ["CMD", "curl", "-sf", "localhost:8000/health/ready"], <<: *healthy }
+
+  # One consumer group per pipeline stage; scale with `docker compose up --scale worker-detection=3`.
+  worker-processing:   { build: ./backend, command: ["python", "-m", "app.workers", "event-processing"], environment: *backend-env, depends_on: { api: { condition: service_healthy } }, volumes: [models:/app/model_store] }
+  worker-detection:    { build: ./backend, command: ["python", "-m", "app.workers", "detection"], environment: *backend-env, depends_on: { api: { condition: service_healthy } }, volumes: [models:/app/model_store] }
+  worker-network:      { build: ./backend, command: ["python", "-m", "app.workers", "network-telemetry"], environment: *backend-env, depends_on: { api: { condition: service_healthy } } }
+  worker-ueba:         { build: ./backend, command: ["python", "-m", "app.workers", "ueba"], environment: *backend-env, depends_on: { api: { condition: service_healthy } } }
+  worker-alerts:       { build: ./backend, command: ["python", "-m", "app.workers", "alerts"], environment: *backend-env, depends_on: { api: { condition: service_healthy } } }
+  worker-notifications: { build: ./backend, command: ["python", "-m", "app.workers", "notifications"], environment: *backend-env, depends_on: { api: { condition: service_healthy } } }
+  scheduler:           { build: ./backend, command: ["python", "-m", "app.workers", "scheduler"], environment: *backend-env, depends_on: { api: { condition: service_healthy } }, volumes: [models:/app/model_store] }
+
+  web:
+    build: ./frontend
+    depends_on: { api: { condition: service_healthy } }
+    ports: ["127.0.0.1:8080:8080"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes: [./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro, ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment: { GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:-admin}", GF_AUTH_ANONYMOUS_ENABLED: "false" }
+    volumes: [./infra/grafana/provisioning:/etc/grafana/provisioning:ro, ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro]
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes: { pgdata: {}, redisdata: {}, kafkadata: {}, osdata: {}, mlflowdata: {}, models: {} }

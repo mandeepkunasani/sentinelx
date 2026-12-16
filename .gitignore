@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+mlruns/
+data/raw/
+*.joblib
+*.pt
+node_modules/
+dist/
+
+# local runtime files
+dump.rdb
+backend/model_store/
+mlflow.db
+frontend/test-results/

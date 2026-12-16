@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-api, labels: { app: sentinelx-api } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: sentinelx-api } }
+  template:
+    metadata:
+      labels: { app: sentinelx-api, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8000", prometheus.io/path: /metrics }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: api
+          image: sentinelx/backend
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers"]
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { cpu: "1", memory: 1Gi } }
+          readinessProbe: { httpGet: { path: /health/ready, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /health/live, port: http }, periodSeconds: 20, failureThreshold: 3 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: sentinelx-api }
+spec:
+  selector: { app: sentinelx-api }
+  ports: [{ port: 8000, targetPort: http, name: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: sentinelx-api }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: sentinelx-api }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: sentinelx-models }
+spec:
+  accessModes: [ReadWriteMany]
+  resources: { requests: { storage: 5Gi } }

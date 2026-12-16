@@ -1,0 +1,10 @@
+# kubectl apply -k infra/k8s   (after creating the secret — see secret.example.yaml)
+# Postgres, Redis, Kafka and OpenSearch are expected as managed services or operators
+# (e.g. CloudNativePG, Strimzi, OpenSearch Operator); their endpoints go in the ConfigMap.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sentinelx
+resources: [namespace.yaml, configmap.yaml, api.yaml, workers.yaml, web.yaml, ingress.yaml, networkpolicy.yaml, migrate-job.yaml]
+images:
+  - { name: sentinelx/backend, newTag: "1.0.0" }
+  - { name: sentinelx/web, newTag: "1.0.0" }

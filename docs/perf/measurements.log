@@ -1,0 +1,6 @@
+# Raw measurements recorded during development (same machine: 2 vCPU cloud sandbox, PostgreSQL 16, Redis 7, Python 3.13)
+# Scenario: tests/test_volume.py - 10 x 1000 linux_auth events via POST /api/v1/ingest/events, inline bus, single process
+baseline                         : 10000 events in 46.55s = 215 events/s
++ batched UEBA baseline locking  : 10000 events in 38.42s = 260 events/s  (2nd run 43.20s = 231/s; bottleneck moved to alert upserts)
++ per-batch activity collapse     : 10000 events in  8.79s = 1138 events/s
+  and 60s UEBA re-emit cooldown

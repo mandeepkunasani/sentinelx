@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - { name: sentinelx, folder: SENTINELX, type: file, options: { path: /var/lib/grafana/dashboards } }

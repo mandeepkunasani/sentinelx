@@ -1,0 +1,188 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-event-processing, labels: { app: sentinelx-worker, group: event-processing } }
+spec:
+  replicas: 3   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: event-processing } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: event-processing, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "event-processing"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 500m, memory: 512Mi }, limits: { memory: 512Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-detection, labels: { app: sentinelx-worker, group: detection } }
+spec:
+  replicas: 3   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: detection } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: detection, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "detection"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 1Gi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-network-telemetry, labels: { app: sentinelx-worker, group: network-telemetry } }
+spec:
+  replicas: 1   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: network-telemetry } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: network-telemetry, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "network-telemetry"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 256Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-ueba, labels: { app: sentinelx-worker, group: ueba } }
+spec:
+  replicas: 2   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: ueba } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: ueba, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "ueba"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 512Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-alerts, labels: { app: sentinelx-worker, group: alerts } }
+spec:
+  replicas: 2   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: alerts } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: alerts, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "alerts"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 512Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-notifications, labels: { app: sentinelx-worker, group: notifications } }
+spec:
+  replicas: 1   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: notifications } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: notifications, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "notifications"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 256Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-worker-scheduler, labels: { app: sentinelx-worker, group: scheduler } }
+spec:
+  replicas: 1   # <= partitions of the consumed topic (extra consumers would idle)
+  selector: { matchLabels: { app: sentinelx-worker, group: scheduler } }
+  template:
+    metadata:
+      labels: { app: sentinelx-worker, group: scheduler, tier: backend }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101" }
+    spec:
+      terminationGracePeriodSeconds: 45   # finish the in-flight batch, then commit offsets
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: sentinelx/backend
+          command: ["python", "-m", "app.workers", "scheduler"]
+          ports: [{ containerPort: 9101, name: metrics }]
+          envFrom: [{ configMapRef: { name: sentinelx-config } }, { secretRef: { name: sentinelx-secrets } }]
+          resources: { requests: { cpu: 200m, memory: 512Mi }, limits: { memory: 512Mi } }
+          livenessProbe: { tcpSocket: { port: metrics }, periodSeconds: 30 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: models, mountPath: /models, readOnly: true }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: sentinelx-models } }
+        - { name: tmp, emptyDir: {} }

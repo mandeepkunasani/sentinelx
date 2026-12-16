@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sentinelx-web }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: sentinelx-web } }
+  template:
+    metadata: { labels: { app: sentinelx-web } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 101, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: web
+          image: sentinelx/web
+          ports: [{ containerPort: 8080, name: http }]
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
+          readinessProbe: { httpGet: { path: /, port: http } }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: sentinelx-web }
+spec: { selector: { app: sentinelx-web }, ports: [{ port: 8080, targetPort: http }] }

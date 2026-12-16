@@ -1,0 +1,19 @@
+# TLS terminates here (encryption in transit). cert-manager issues the certificate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sentinelx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: 6m
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [soc.example.com], secretName: sentinelx-tls }]
+  rules:
+    - host: soc.example.com
+      http:
+        paths:
+          - { path: /api, pathType: Prefix, backend: { service: { name: sentinelx-api, port: { number: 8000 } } } }
+          - { path: /ws, pathType: Prefix, backend: { service: { name: sentinelx-api, port: { number: 8000 } } } }
+          - { path: /, pathType: Prefix, backend: { service: { name: sentinelx-web, port: { number: 8080 } } } }

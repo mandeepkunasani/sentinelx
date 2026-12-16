@@ -1,0 +1,26 @@
+groups:
+  - name: sentinelx-platform
+    rules:
+      - alert: KafkaConsumerLagHigh
+        expr: max by (group) (sentinelx_kafka_consumer_lag) > 10000
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Consumer group {{ $labels.group }} is {{ $value }} messages behind" }
+      - alert: DeadLettersIncreasing
+        expr: increase(sentinelx_dead_letters_total[10m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "Messages are failing into the DLQ ({{ $labels.topic }} / {{ $labels.handler }})" }
+      - alert: ApiP95LatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(sentinelx_http_request_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "API p95 latency above 500 ms" }
+      - alert: PipelineLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(sentinelx_pipeline_latency_seconds_bucket[5m]))) > 10
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Events take >10 s (p95) from receipt to detection" }
+      - alert: MLUnavailable
+        expr: increase(sentinelx_ml_unavailable_total[10m]) > 10
+        labels: { severity: info }
+        annotations: { summary: "ML scoring is failing; detection is running on rules only" }

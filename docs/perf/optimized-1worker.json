@@ -1,0 +1,164 @@
+{
+  "label": "vectorized ML scoring, 1 uvicorn worker, rate limit raised for bench client",
+  "at": "2026-12-16T07:08:34.781211+00:00",
+  "config": {
+    "url": "http://localhost:8000",
+    "org": "demo",
+    "label": "vectorized ML scoring, 1 uvicorn worker, rate limit raised for bench client",
+    "batches": 15,
+    "batch_size": 1000,
+    "ingest_concurrency": 2,
+    "read_seconds": 15,
+    "read_concurrency": 8,
+    "out": "../docs/perf/optimized-1worker.json"
+  },
+  "server_before": {
+    "rss_mb": 195.9,
+    "cpu_seconds": 1.63,
+    "processes": 4
+  },
+  "ingestion": {
+    "events": 15000,
+    "wall_seconds": 24.81,
+    "events_per_second": 604.7,
+    "request_latency": {
+      "n": 15,
+      "p50_ms": 3314.3,
+      "p95_ms": 3969.99,
+      "p99_ms": 4201.35,
+      "mean_ms": 3236.63
+    },
+    "note": "1000-event batches, 2 concurrent senders; includes parse, dedup, store, detection, UEBA and alerting (inline bus)"
+  },
+  "alert_generation_latency_ms": 82.4,
+  "api_read_load": {
+    "concurrency": 8,
+    "seconds": 15,
+    "requests": 888,
+    "errors": 0,
+    "throughput_rps": 59.0,
+    "overall": {
+      "n": 888,
+      "p50_ms": 101.42,
+      "p95_ms": 295.8,
+      "p99_ms": 355.11,
+      "mean_ms": 134.97
+    },
+    "by_endpoint": {
+      "/api/v1/alerts?{\"limit\": 50}": {
+        "n": 125,
+        "p50_ms": 86.06,
+        "p95_ms": 127.48,
+        "p99_ms": 149.38,
+        "mean_ms": 87.65
+      },
+      "/api/v1/analytics/overview?{}": {
+        "n": 126,
+        "p50_ms": 221.79,
+        "p95_ms": 287.22,
+        "p99_ms": 305.62,
+        "mean_ms": 222.22
+      },
+      "/api/v1/events/search?{\"limit\": 50, \"category\": \"authentication\"}": {
+        "n": 127,
+        "p50_ms": 271.72,
+        "p95_ms": 368.42,
+        "p99_ms": 389.43,
+        "mean_ms": 274.93
+      },
+      "/api/v1/events/search?{\"limit\": 50, \"ip\": \"203.0.113.45\"}": {
+        "n": 128,
+        "p50_ms": 83.27,
+        "p95_ms": 118.94,
+        "p99_ms": 173.98,
+        "mean_ms": 85.72
+      },
+      "/api/v1/analytics/timeseries?{}": {
+        "n": 129,
+        "p50_ms": 119.29,
+        "p95_ms": 163.07,
+        "p99_ms": 199.91,
+        "mean_ms": 120.86
+      },
+      "/api/v1/incidents?{}": {
+        "n": 127,
+        "p50_ms": 84.7,
+        "p95_ms": 116.72,
+        "p99_ms": 149.74,
+        "mean_ms": 86.41
+      },
+      "/api/v1/auth/me?{}": {
+        "n": 126,
+        "p50_ms": 66.76,
+        "p95_ms": 96.99,
+        "p99_ms": 110.52,
+        "mean_ms": 66.99
+      }
+    }
+  },
+  "search_latency": {
+    "text": {
+      "n": 15,
+      "p50_ms": 96.7,
+      "p95_ms": 111.58,
+      "p99_ms": 112.14,
+      "mean_ms": 99.74,
+      "total_hits": 3288
+    },
+    "ip": {
+      "n": 15,
+      "p50_ms": 10.99,
+      "p95_ms": 12.62,
+      "p99_ms": 12.67,
+      "mean_ms": 11.03,
+      "total_hits": 125
+    },
+    "username": {
+      "n": 15,
+      "p50_ms": 20.84,
+      "p95_ms": 24.52,
+      "p99_ms": 24.73,
+      "mean_ms": 21.0,
+      "total_hits": 35
+    },
+    "category+severity": {
+      "n": 15,
+      "p50_ms": 42.91,
+      "p95_ms": 44.97,
+      "p99_ms": 45.23,
+      "mean_ms": 41.68,
+      "total_hits": 48453
+    },
+    "time range 1h": {
+      "n": 15,
+      "p50_ms": 36.2,
+      "p95_ms": 42.77,
+      "p99_ms": 45.6,
+      "mean_ms": 36.21,
+      "total_hits": 30024
+    }
+  },
+  "ml_inference_api": {
+    "model": "network-xgboost",
+    "n": 200,
+    "p50_ms": 33.7,
+    "p95_ms": 50.85,
+    "p99_ms": 54.89,
+    "mean_ms": 36.8,
+    "note": "HTTP round trip incl. auth; in-pipeline scoring cost is the sentinelx_ml_inference_seconds metric"
+  },
+  "server_metrics_excerpt": [
+    "sentinelx_pipeline_latency_seconds_count 15012.0",
+    "sentinelx_pipeline_latency_seconds_sum 37016.177166461945",
+    "sentinelx_alert_latency_seconds_count 1.0",
+    "sentinelx_alert_latency_seconds_sum 21.672184",
+    "sentinelx_ml_inference_seconds_count{model=\"network-xgboost\"} 230.0",
+    "sentinelx_ml_inference_seconds_sum{model=\"network-xgboost\"} 3.3442794206129594"
+  ],
+  "kafka_consumer_lag": "n/a for inline bus; measured via sentinelx_kafka_consumer_lag when SENTINELX_BUS=kafka",
+  "server_after": {
+    "rss_mb": 405.9,
+    "cpu_seconds": 47.41,
+    "processes": 4
+  }
+}
