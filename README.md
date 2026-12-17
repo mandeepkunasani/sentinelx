@@ -11,6 +11,16 @@ with every number on the dashboard computed from real stored data.
 > or the built-in synthetic generator. SENTINELX contains no scanning, exploitation or payload
 > capture, never blocks anything automatically, and labels all demo data as synthetic.
 
+## Live demo
+
+| | |
+|---|---|
+| App | https://sentinelx-mandeep.netlify.app |
+| API | https://sentinelx-api-q7q5.onrender.com (docs at `/docs`) |
+| Demo login | organization `demo`, admin@demo.example.com / Demo!Passw0rd#2026 |
+
+Hosted on free tiers (Netlify + Render + Neon). The API sleeps when idle, so the first request after a break can take about a minute. All events and alerts in the demo are synthetic.
+
 ## What it does
 
 | Area | Highlights |
