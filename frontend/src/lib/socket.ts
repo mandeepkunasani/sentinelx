@@ -1,4 +1,5 @@
 import { io, Socket } from "socket.io-client";
+import { API_ORIGIN } from "./backend";
 import { useAuth, useLive } from "./store";
 
 let socket: Socket | null = null;
@@ -6,7 +7,7 @@ let socket: Socket | null = null;
 export function connectLive() {
   const token = useAuth.getState().accessToken;
   if (!token || socket) return;
-  socket = io("/live", { path: "/ws/socket.io", auth: { token }, transports: ["websocket", "polling"] });
+  socket = io(`${API_ORIGIN}/live`, { path: "/ws/socket.io", auth: { token }, transports: ["websocket", "polling"] });
   const live = useLive.getState();
   socket.on("connect", () => live.setConnected(true));
   socket.on("disconnect", () => live.setConnected(false));
